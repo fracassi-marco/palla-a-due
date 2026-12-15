@@ -55,15 +55,24 @@ export class SqliteMatchRepository implements MatchRepository {
   }
 
   async getBoxScore(matchId: number): Promise<BoxScore> {
-    const rows = await this.db.getAllAsync<GameStatsRow & { player_id: number; is_home: number }>(
-      `SELECT pg.*, CASE WHEN pg.team_id = m.home_team_id THEN 1 ELSE 0 END AS is_home
-       FROM player_games pg JOIN matches m ON m.id = pg.match_id
+    const rows = await this.db.getAllAsync<
+      GameStatsRow & { player_id: number; is_home: number; first_name: string; last_name: string; number: string; photo_url: string | null }
+    >(
+      `SELECT pg.*, CASE WHEN pg.team_id = m.home_team_id THEN 1 ELSE 0 END AS is_home,
+              p.first_name, p.last_name, p.number, p.photo_url
+       FROM player_games pg
+       JOIN matches m ON m.id = pg.match_id
+       JOIN players p ON p.id = pg.player_id
        WHERE pg.match_id = ?`,
       [matchId],
     );
     const home: Record<number, StatLine> = {};
     const away: Record<number, StatLine> = {};
-    for (const row of rows) (row.is_home ? home : away)[row.player_id] = toStatLine(row);
-    return { home, away };
+    const names: BoxScore['names'] = {};
+    for (const row of rows) {
+      (row.is_home ? home : away)[row.player_id] = toStatLine(row);
+      names[row.player_id] = { firstName: row.first_name, lastName: row.last_name, number: row.number, photoUrl: row.photo_url };
+    }
+    return { home, away, names };
   }
 }

@@ -10,6 +10,11 @@ const MINUTE = 60 * 1000;
 const RETRY_AFTER_MS = 30 * MINUTE;
 /** ...e solo per le partite delle ultime due settimane. */
 const RETRY_WINDOW_MS = 14 * DAY;
+/**
+ * Chi ha giocato ma non ha ancora l'anagrafica (tesserato dopo l'ultimo scaricamento del roster, che la Lega aggiorna
+ * con ritardo) fa riscaricare il roster, al più ogni 6 ore: se la Lega non lo elenca mai, non si insiste.
+ */
+const ROSTER_RETRY_AFTER_MS = 6 * 60 * MINUTE;
 
 interface MatchSyncRow {
   id: number;
@@ -230,9 +235,10 @@ export class SqliteLeagueStore implements LeagueStore {
            SELECT 1 FROM player_games pg
            JOIN players p ON p.id = pg.player_id
            JOIN matches m ON m.id = pg.match_id
-           WHERE pg.team_id = t.id AND p.has_bio = 0 AND m.starts_at > t.roster_fetched_at))
+           WHERE pg.team_id = t.id AND p.has_bio = 0
+             AND (m.starts_at > t.roster_fetched_at OR t.roster_fetched_at < ?)))
        ORDER BY t.id`,
-      [competitionId, competitionId],
+      [competitionId, competitionId, Date.now() - ROSTER_RETRY_AFTER_MS],
     );
     return rows.map((r) => r.id);
   }

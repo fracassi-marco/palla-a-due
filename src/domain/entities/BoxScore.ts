@@ -4,6 +4,15 @@ import { StatLine } from './PlayerStats';
 export interface BoxScore {
   home: Record<number, StatLine>;
   away: Record<number, StatLine>;
+  /** Anagrafica minima di chi ha giocato: serve a mostrare anche chi non è (ancora) nel roster salvato. */
+  names: Record<number, BoxScoreName>;
+}
+
+export interface BoxScoreName {
+  firstName: string;
+  lastName: string;
+  number: string;
+  photoUrl: string | null;
 }
 
 /** Tutto ciò che il box score della Lega espone su una partita, per un giocatore o per l'intera squadra. */

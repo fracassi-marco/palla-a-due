@@ -28,4 +28,10 @@ const sideLines = (side: BoxScoreSide): Record<number, StatLine> =>
 export const toBoxScore = (box: MatchBoxScore): BoxScore => ({
   home: sideLines(box.home),
   away: sideLines(box.away),
+  names: Object.fromEntries(
+    [...box.home.players, ...box.away.players].map((p) => [
+      p.id,
+      { firstName: p.firstName, lastName: p.lastName, number: p.number, photoUrl: p.photoUrl },
+    ]),
+  ),
 });

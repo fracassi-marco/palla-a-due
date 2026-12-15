@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useCases } from '../../di/container';
 import { localize, t } from '../../i18n';
-import { BoxScore, MatchStatus, Roster, StatLine } from '../../domain/entities';
+import { BoxScore, BoxScoreName, MatchStatus, Roster, StatLine } from '../../domain/entities';
 import { leagueInfo } from '../../domain/League';
 import { HeadToHeadSection } from '../../presentation/components/HeadToHeadSection';
 import { PlayerRow } from '../../presentation/components/PlayerRow';
@@ -92,6 +92,10 @@ export default function MatchScreen() {
   const stored = boxScore.data && (Object.keys(boxScore.data.home).length > 0 || Object.keys(boxScore.data.away).length > 0) ? boxScore.data : null;
   const box = stored ?? liveBox;
   const stats = box?.[side];
+  // Chi ha giocato ma non è nel roster salvato (appena tesserato, roster non ancora aggiornato) si aggiunge dal box score.
+  const homeFull = useMemo(() => withBoxScorePlayers(homeRoster.data, box?.home, box?.names), [homeRoster.data, box]);
+  const awayFull = useMemo(() => withBoxScorePlayers(awayRoster.data, box?.away, box?.names), [awayRoster.data, box]);
+  const rosterFull = side === 'home' ? homeFull : awayFull;
 
   const share = () =>
     void shareMatch({ homeName: p.homeName, awayName: p.awayName, homeScore, awayScore, status, startsAt }).catch(() => {});
@@ -102,8 +106,8 @@ export default function MatchScreen() {
         leagueTitle={league.title}
         status={status}
         startsAt={startsAt}
-        home={{ name: p.homeName, logo: p.homeLogo || null, score: homeScore, performers: topPerformers(homeRoster.data, box?.home) }}
-        away={{ name: p.awayName, logo: p.awayLogo || null, score: awayScore, performers: topPerformers(awayRoster.data, box?.away) }}
+        home={{ name: p.homeName, logo: p.homeLogo || null, score: homeScore, performers: topPerformers(homeFull, box?.home) }}
+        away={{ name: p.awayName, logo: p.awayLogo || null, score: awayScore, performers: topPerformers(awayFull, box?.away) }}
       />,
     );
 
@@ -154,8 +158,8 @@ export default function MatchScreen() {
         <Loading label={t('roster.loading')} />
       ) : roster.error ? (
         <ErrorView onRetry={roster.reload} />
-      ) : roster.data ? (
-        <RosterList roster={roster.data} stats={stats} onPlayer={(id) => router.push({ pathname: '/player/[id]', params: { id: String(id) } })} />
+      ) : rosterFull ? (
+        <RosterList roster={rosterFull} stats={stats} onPlayer={(id) => router.push({ pathname: '/player/[id]', params: { id: String(id) } })} />
       ) : null}
 
       {headToHead.data && headToHead.data.matches.length > 0 ? (
@@ -163,6 +167,31 @@ export default function MatchScreen() {
       ) : null}
     </ScrollView>
   );
+}
+
+/** Il roster con in coda chi ha statistiche in questa partita ma non vi compare. */
+function withBoxScorePlayers(roster: Roster | null, stats?: Record<number, StatLine>, names?: Record<number, BoxScoreName>): Roster | null {
+  if (!roster || !stats || !names) return roster;
+  const known = new Set(roster.players.map((pl) => pl.id));
+  const extra = Object.keys(stats)
+    .map(Number)
+    .filter((id) => !known.has(id) && names[id])
+    .map((id) => ({
+      id,
+      firstName: names[id].firstName,
+      lastName: names[id].lastName,
+      number: names[id].number,
+      role: '',
+      country: '',
+      birthDate: null,
+      birthPlace: null,
+      heightCm: null,
+      weightKg: null,
+      photoUrl: names[id].photoUrl,
+      teamId: roster.team.id,
+      teamName: roster.team.name,
+    }));
+  return extra.length > 0 ? { ...roster, players: [...roster.players, ...extra] } : roster;
 }
 
 /** I migliori marcatori di una squadra in una partita, per la scheda da condividere. */
